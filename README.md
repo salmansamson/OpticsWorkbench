@@ -8,28 +8,80 @@ Geometrical optics for FreeCAD.
 Performs simple raytracing through your FreeCAD objects.
 
 ![screenshot](./examples/example2D.png)
-  
+
+## About this fork
+
+This is a fork of [chbergmann/OpticsWorkbench](https://github.com/chbergmann/OpticsWorkbench) (version 1.3.9) with these additions:
+
+- **[Dichroic mirror / filter](#dichroic)**: refractive substrate with a wavelength selective coating (longpass, shortpass, bandpass, bandstop), optional edge steepness and angle of incidence shift.
+- **[Optical materials](#materials)**: dialog to create, edit, rename and delete refractive materials, with a Sellmeier coefficient table, unit conversion, help key, dispersion preview and Abbe number. 16 new materials: glasses used in Thorlabs lenses (H-K9L "K9", N-BAK4, N-K5, N-F2, N-LAK22, N-SF5, N-SF57, E-BAF11), UV fused silica, CaF2, sapphire, MgF2, ZnSe, water, polystyrene and polypropylene. Sellmeier formulas with any number of terms.
+- **[Gaussian laser beam](#gaussian-beam)**: elliptical Gaussian beam given by waist or divergence per axis and M²; reports the focus (waist) positions, waist radii and Rayleigh ranges along the optical path and draws the beam envelope.
+- About 20x faster ray tracing for complex models (same results).
+- Fixes: rays from older files were not upgraded correctly; saving rays logged errors; rays kept a stale state between runs (semi transparent mirrors could create energy); a ray's placement was lost when `execute()` was called from a script.
+
+The German and Chinese READMEs describe the original workbench only.
+
 ## Installation
 
-### Auto Installation
+This fork needs FreeCAD 1.0 or newer (tested with FreeCAD 26.3). If the original Optics workbench is installed, uninstall or remove it first: both use the folder name `OpticsWorkbench`, and only one of them can be loaded.
 
-Optics workbench is available through the FreeCAD [Addon Manager](https://wiki.freecad.org/AddonManager)
+### With the Addon Manager (recommended)
 
-### Manual Installation
+1. **Edit → Preferences → Addon Manager**. Under *Custom repositories* press **+** and enter
+   - Repository URL: `https://github.com/salmansamson/OpticsWorkbench`
+   - Branch: `main`
+2. **Tools → Addon Manager**, find *OpticsWorkbench* (listed from your custom repository) and install it.
+3. Restart FreeCAD.
+
+Updates are then offered by the Addon Manager like for any other addon.
+
+### Manual installation
 
 <details>
 <summary>Expand to view manual installation instructions</summary>
 
-```bash
-cd ~/.FreeCAD/Mod/ 
-git clone https://github.com/chbergmann/OpticsWorkbench.git
+Find the folder for addons: in the FreeCAD Python console (**View → Panels → Python console**) type
+
+```python
+App.getUserAppDataDir()
 ```
+
+and append `Mod`. For FreeCAD 26.3 this is usually
+
+| System | Addon folder |
+|---|---|
+| Windows | `%APPDATA%\FreeCAD\v26-3\Mod` |
+| Linux | `~/.local/share/FreeCAD/v26-3/Mod` |
+| macOS | `~/Library/Application Support/FreeCAD/v26-3/Mod` |
+
+Clone the repository into that folder:
+
+```bash
+cd <addon folder>
+git clone https://github.com/salmansamson/OpticsWorkbench.git
+```
+
+or download the ZIP from GitHub (**Code → Download ZIP**), extract it into the addon folder and rename the extracted folder to `OpticsWorkbench`. Restart FreeCAD. To update a git installation, run `git pull` in `OpticsWorkbench`.
+
+Make sure there is only one `OpticsWorkbench` folder, also not in the folder of an older FreeCAD version or in `%APPDATA%\FreeCAD\Mod`.
 
 </details>
 
-#### Important Note
-Once Optics workbench is installed, FreeCAD will need to be restarted. When you restart FreeCAD, "Optics Workbench" workbench should now show up in the [workbench dropdown list](https://freecad.org/wiki/Std_Workbench).
-  
+### Check that the right version is loaded
+
+1. After restarting FreeCAD, **Optics** is in the [workbench dropdown list](https://freecad.org/wiki/Std_Workbench). Its toolbar has the buttons *Dichroic mirror / filter*, *Optical materials…* and *Gaussian laser beam*.
+2. In the Python console:
+   ```python
+   import Ray, GaussianBeam, MaterialEditor
+   print(Ray.__file__)
+   ```
+   The path must be inside the `OpticsWorkbench` folder you installed. An `ImportError` or another path means an older copy is loaded.
+3. **View → Panels → Report view** shows no errors from the Optics workbench, and no *blocked import of module* warnings when you open a document with rays.
+
+### Developing the workbench
+
+FreeCAD only loads Python modules from its addon folders when it opens a document. If you keep your working copy elsewhere (e.g. in a PyCharm project), start FreeCAD with `--module-path <your working copy>` or link the working copy into the addon folder, so that documents can load the workbench's modules.
+
 ## Getting started
 - Create some FreeCAD design objects. For 2D simulation Sketches will do the job.
 - Select one or more of your design objects and then create Optical Mirror to let your objects act as mirrors
@@ -147,17 +199,74 @@ Diffraction at a grating object can be specified to be calculated using the orde
 
 see also [Statistics](#Statistics) 
 
+<a id="optical-lens"></a>
+
 ### ![Optical Lens](./icons/lens.svg) Optical Lens
 The FreeCAD objects in parameter Base will act as lenses  
 * Select some FreeCAD objects 
 * create Optical Lens  
 Parameters:  
-- `Material`: contains a list with pre defined refraction indexes ans Sellmeier coefficients.
+- `Material`: contains a list with pre defined refraction indexes ans Sellmeier coefficients, plus your own materials. Double click the lens or use [Optical materials](#materials) to create and edit materials.
 - `Refration Index`: has to be provided if no material is selected
-- `Sellmeier`: wavelength dependent refraction index coefficents
+- `Sellmeier`: wavelength dependent refraction index coefficents [B1, .., Bk, C1, .., Ck] with C in nm² (any number of terms)
 - `ReflectionRate`: Percentage of light that is reflected at the surface
 - `Transparency`: Percentage of light that passes through the semi transparent mirror. This is applied after ReflectionRate has been substracted
 - `collectStatistics` see [Statistics](#Statistics) 
+
+<a id="dichroic"></a>
+
+### ![Dichroic](./icons/dichroic.svg) Dichroic mirror / filter
+A refractive substrate (like a lens) with one or more coated faces that act as a wavelength selective filter. At a coated face every ray is split into a refracted, transmitted part (energy × T) and a reflected part (energy × (1 − T)); uncoated faces behave like lens surfaces.
+* Select the coated face(s) of a FreeCAD object (e.g. one face of a plate)
+* create Dichroic mirror / filter. If no face is selected, all faces are coated.
+
+Parameters:
+- `CoatedFaces`: faces with the coating. Faces are matched by their geometry, so links to a feature inside a PartDesign Body work.
+- `FilterType`: `longpass` transmits long and reflects short wavelengths, `shortpass` the opposite, `bandpass` transmits `CenterWavelength` ± `Bandwidth`/2, `bandstop` reflects that band
+- `EdgeWavelength`: longpass / shortpass: wavelength (nm) at 50 % transmission
+- `CenterWavelength`, `Bandwidth`: bandpass / bandstop, full width between the 50 % points (nm)
+- `TransitionWidth`: steepness of each edge, from 10 % to 90 % transmission (nm). 0 = ideal step
+- `PassTransmission`, `BlockTransmission`: transmission (%) in the pass band and in the blocked band; the rest is reflected
+- `EffectiveIndex`, `DesignAngle`: the edges of real dichroics move to shorter wavelengths with increasing angle of incidence, λ(θ) = λ(0) √(1 − (sin θ / n_eff)²). The edge wavelengths are given at `DesignAngle` (default 45°). `EffectiveIndex` = 0 switches the angle dependence off
+- `Material`, `Sellmeier`, `RefractionIndex`, `Transparency`: substrate, as for [Optical Lens](#optical-lens)
+
+<a id="materials"></a>
+
+### ![Materials](./icons/materials.svg) Optical materials
+Opens the material manager. It also opens with a double click on a lens, grating or dichroic, or with *Edit material…* in its context menu.
+- **New / Duplicate / Delete**, rename by editing the name. Built-in materials (italic) are read only: use *Duplicate* to make an editable copy. Your own materials are saved in `<FreeCAD user data>/OpticsWorkbench/materials.json`, separate from the workbench, and appear in the `Material` list of every lens.
+- **Sellmeier table**: one row per term, n²(λ) = 1 + Σ Bᵢ λ² / (λ² − Cᵢ). *Add term*, *Remove term*, *Constant index…* (B₁ = n² − 1, C₁ = 0). The **C unit** switch shows and accepts C in nm² (as stored), in µm² (glass catalogs, refractiveindex.info formula 2) or as the resonance wavelength λᵢ in µm (refractiveindex.info formula 1); values are converted.
+- **Help key**: explanation of each coefficient, per cell help and tooltips (e.g. the resonance wavelength of a C term and whether it lies in the UV, visible or IR).
+- **Preview**: n at the F, d and C lines, Abbe number, n at any wavelength and a dispersion plot. Warnings for a pole inside the visible range (usually C entered in the wrong unit), negative coefficients and wavelengths where n is undefined.
+- **Apply to …**: gives the selected objects a material or custom coefficients (can be undone). When a material is renamed or its coefficients are changed, the objects using it are updated; when it is deleted, they keep their coefficients (`Material` = `?`). Recompute the rays to see the effect.
+
+![screenshot](./examples/material_manager.png)
+
+<a id="gaussian-beam"></a>
+
+### ![Gaussian beam](./icons/gaussianbeam.svg) Gaussian laser beam
+An elliptical Gaussian (TEM00 or M² > 1) laser beam. It travels along its local X axis; local Y and Z are the two transverse axes of the ellipse. Besides the normal ray parameters:
+- `BeamSpecification`: how the beam is given for each axis:
+  - *Waist radius and position*: `WaistRadiusY/Z` (1/e² intensity radius) and `WaistDistanceY/Z` (distance from the source to the waist along the beam; negative = behind the source; may differ between the axes, e.g. for laser diodes)
+  - *Divergence, waist at the source* (laser diode, fibre): `DivergenceY/Z`
+  - *Divergence and beam radius at the source* (laser data sheet, e.g. "0.7 mm diameter, 1.2 mrad"): `DivergenceY/Z` and `SourceRadiusY/Z`; the waist is then behind the source
+- `DivergenceDefinition`: `1/e² half angle`, `1/e² full angle` or `FWHM full angle`. FreeCAD has no mrad unit: type e.g. `0.0012 rad` for 1.2 mrad, or `0.5 deg`
+- `M2Y`, `M2Z`: beam quality factor M² (1 = ideal Gaussian beam)
+- `ProbeDistance`: path length from the source at which the beam size is reported in `ProbeResult` (0 = off)
+- `EnvelopeScale`: magnifies the drawn beam width (display only), `ShowEnvelope`
+
+Results (read only):
+- `SourceBeam`: waist, waist position, divergence (mrad and FWHM degrees) and Rayleigh range of the source beam per axis
+- `Waists`: every waist (focus) along the path for each axis, with its radius w₀, Rayleigh range z_R (the depth of focus is ±z_R), path length from the source, position, the element it follows and the spot ellipse there. A beam split by a dichroic or semi transparent mirror gives waists on every branch
+- `WaistPositions`, `WaistRadii`, `RayleighRanges`: the same as lists, for scripts
+- `ProbeResult`: beam radii along Y and Z and the spot ellipse at `ProbeDistance`
+
+The beam follows its chief ray with the exact ray tracer, together with parabasal rays for each axis, so it handles tilted surfaces, mirrors, aspheres, (rotated) cylindrical lenses and splits at dichroics. The results agree with the exact Gaussian beam ABCD law to 4–5 significant digits for the test cases (thick lens, elliptical beams with M², cylindrical lens, astigmatic source, fold mirror, astigmatism of a tilted plate). Limits: paraxial beams (small compared to the radii of curvature of the surfaces) and no clipping or diffraction at apertures.
+
+Python: `GaussianBeam.makeGaussianBeam(position, direction, wavelength=632.8, waistRadiusY=0.5, waistRadiusZ=0.5, …)` (lengths in mm, wavelength in nm, divergence angles in rad).
+
+![screenshot](./examples/gaussian_beam_focus.png)
+*A 1 mm beam focused by a BK7 plano-convex lens and split by a 45° dichroic. Right: drawn envelope (red, ×15) against the Gaussian beam formula (blue).*
 
 ### ![Off](./icons/Anonymous_Lightbulb_Off.svg) Switch off lights
 Switches off all Rays and Beams
@@ -209,7 +318,7 @@ Go to the Spreadsheet workbench for doing further data processing or export the 
 ![screenshot](./examples/example_energy.png)
 
 ## Issues and Troubleshooting
-see [issues on Github](https://github.com/chbergmann/OpticsWorkbench/issues)
+For the additions of this fork (dichroic, materials, Gaussian beam) see [issues of this fork](https://github.com/salmansamson/OpticsWorkbench/issues); for everything else [issues of the original workbench](https://github.com/chbergmann/OpticsWorkbench/issues).
 
 ## Discussion
 Please offer feedback or connect with the developer via the [dedicated FreeCAD forum thread](https://forum.freecad.org/viewtopic.php?f=8&t=59860).
