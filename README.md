@@ -16,6 +16,7 @@ This is a fork of [chbergmann/OpticsWorkbench](https://github.com/chbergmann/Opt
 - **[Dichroic mirror / filter](#dichroic)**: refractive substrate with a wavelength selective coating (longpass, shortpass, bandpass, bandstop), optional edge steepness and angle of incidence shift.
 - **[Optical materials](#materials)**: dialog to create, edit, rename and delete refractive materials, with a Sellmeier coefficient table, unit conversion, help key, dispersion preview and Abbe number. 16 new materials: glasses used in Thorlabs lenses (H-K9L "K9", N-BAK4, N-K5, N-F2, N-LAK22, N-SF5, N-SF57, E-BAF11), UV fused silica, CaF2, sapphire, MgF2, ZnSe, water, polystyrene and polypropylene. Sellmeier formulas with any number of terms.
 - **[Gaussian laser beam](#gaussian-beam)**: elliptical Gaussian beam given by waist or divergence per axis and M²; reports the focus (waist) positions, waist radii and Rayleigh ranges along the optical path and draws the beam envelope.
+- **Several wavelengths per source**: every ray source (single ray, beams, 2D/3D radial beams, emitter) can trace each of its rays for a list of wavelengths, with optional relative intensities; each wavelength is drawn in its own colour.
 - About 20x faster ray tracing for complex models (same results).
 - Fixes: rays from older files were not upgraded correctly; saving rays logged errors; rays kept a stale state between runs (semi transparent mirrors could create energy); a ray's placement was lost when `execute()` was called from a script.
 
@@ -109,6 +110,12 @@ Parameters:
 - `RadiationPattern`:'Radiation distribution of a conic light source. Can be 'isotropic', 'lambertian' or 'dipole'
 - `ScaleLengthByEnergy`: Scale ray length by energy
 - `IntensityThreshold`: Ray with an intensity below this threshold is no longer simulated
+- `Wavelengths`: optional list of wavelengths in nm. If not empty, every ray of the source is traced once for each wavelength and drawn in that wavelength's colour; `Wavelength` is then not used. One source can show dispersion, a dichroic splitting colours, or several laser lines
+- `WavelengthWeights`: optional relative intensity of each entry of `Wavelengths`; the energy of a ray is `SourceEnergy` × weight (missing entries: 1)
+- `Order`: diffraction order used when the ray hits a [diffraction grating](#grating), unless the grating overrides it. New rays have order 0, which is plain reflection / transmission without any wavelength separation: set 1, -1, 2, … to see diffraction
+
+![screenshot](./examples/multiwavelength_prism.png)
+*Above: one ray source with `Wavelengths` = [420, 470, 520, 570, 620, 670] through an N-SF57 prism.*
 
 ### ![SunRayIcon](./icons/raysun.svg) Ray (sun light)
 A number of rays with different wavelengths of visible light.  
@@ -168,6 +175,8 @@ Parameters:
 - `collectStatistics` see [Statistics](#Statistics) 
   
 
+<a id="grating"></a>
+
 ### ![Diffraction grating](./icons/grating.svg) Diffraction grating
 The FreeCAD objects in parameter `Base` will do simple 1D grating simulation to the very superb OpticsWorkbench.  
 Raytracing of simple 1D gratings is done following [Ludwig 1973](https://doi.org/10.1364/JOSA.63.001105)  
@@ -185,6 +194,8 @@ Gratings are defined by their:
 Additionally, for transmission gratings a refractive index should be provided.  
 
 Diffraction at a grating object can be specified to be calculated using the order defined by the ray, or by the hit grating, allowing for multiple diffractions of different orders at multiple gratings being hit in the path of a single ray.  
+
+**Order and wavelengths:** the grating uses the ray's `Order`, or its own `order` if `ray_order_override` is true. Order 0 is the specular order: every wavelength leaves in the same direction, so a grating hit in order 0 seems to ignore the wavelengths. New rays start with `Order` = 0, so set the ray's `Order` (e.g. 1 or -1) or switch on `ray_order_override` of the grating. A ray with a list of `Wavelengths` is then diffracted per wavelength, exactly like separate rays. Each ray follows one order; to show several orders at once, use one source per order.  
 **Note** that due to the specific type of this approach to simulate diffraction gratings, one quickly ends up with a large quantity of rays or even sunrays, which consequently heavily increases calculation time.  
 **Also note** that bugs in the code might of course be present, however in my testing diffraction (at least for reflection and transmission gratings without taking into account different indices of refactions) is simulated accurately.  
 
@@ -279,6 +290,7 @@ The optical objects have a parameter `collectStatistics`. If true, some statisti
 - `Hits From Ray/Beam...`: This is a counter of how many rays have hit this mirror (read only)
 - `Hit coordinates from ...`: records the position of each LIGHT RAY when it hits (read only). This way, it is possible to visualize the image on the absorber in a XY diagram.
 - `Energy from ...`: records the energy level of evey coordinate. Relevant if you are using semi transparent objects.
+- `Wavelengths from ...`: the wavelength of every hit, for sources with a list of `Wavelengths` (read only). The CSV export has a column for it.
 
 ### ![plot3D](./icons/scatter3D.svg) 2D/3D Plot
 Select one or more optical objects with parameter `collectStatistics` = true and display the location rays hitting them on a scatter graph. It will ignore objects other than absorbers. To only display hits from select beam sources turn off the power for the beams to be ignored. Toggling beams or absorbers visibility in the document tree does not affect the 3D scatter plot output.  
