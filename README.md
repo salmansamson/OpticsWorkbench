@@ -69,6 +69,9 @@ Make sure there is only one `OpticsWorkbench` folder, also not in the folder of 
 
 </details>
 
+### Opening documents in the original Optics workbench
+Documents made with this fork open in the original workbench: rays, lenses, mirrors, absorbers and gratings work as before; multi-wavelength sources trace their main wavelength only; Gaussian beams, dichroics and wave detectors are shown as last saved but cannot recalculate there. If such a document is **saved** by the original workbench, those objects lose the link to their code. This fork reconnects them automatically when the document is opened again (all settings and wave detector results are kept; a message in the report view lists the reconnected objects).
+
 ### Check that the right version is loaded
 
 1. After restarting FreeCAD, **Optics** is in the [workbench dropdown list](https://freecad.org/wiki/Std_Workbench). Its toolbar has the buttons *Dichroic mirror / filter*, *Optical materials…* and *Gaussian laser beam*.
